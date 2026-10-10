@@ -1,6 +1,6 @@
 {
   "name": "@cloudcreate/core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Core processing utilities shared by CloudCreate.ai web tools and future CLI entry points.",
   "homepage": "https://cloudcreate.ai",
@@ -57,6 +57,7 @@
     "fflate": "^0.8.2",
     "js-beautify": "^1.15.4",
     "marked": "^15.0.12",
+    "node-unrar-js": "^2.0.2",
     "pdf-lib": "^1.17.1",
     "pngjs": "^7.0.0",
     "upng-js": "^2.1.0",

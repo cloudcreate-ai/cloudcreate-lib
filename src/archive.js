@@ -193,6 +193,84 @@ export async function decompressBrotli(buffer) {
   return withBlobs(await decompressBrotliEntries(buffer));
 }
 
+let unrarWasmPromise = null;
+
+/** 加载随库发布的 UnRAR WASM。Node 读文件，浏览器走打包后的资源 URL。 */
+function unrarWasmUrl() {
+  return new URL('./unrar.wasm', import.meta.url);
+}
+
+async function loadUnrarWasm() {
+  if (!unrarWasmPromise) {
+    unrarWasmPromise = (async () => {
+      const href = unrarWasmUrl();
+      if (isNodeRuntime()) {
+        const { readFile } = await import('node:fs/promises');
+        const { fileURLToPath } = await import('node:url');
+        const buf = await readFile(fileURLToPath(href));
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      }
+      const response = await fetch(href);
+      if (!response.ok) throw new Error('Failed to load RAR decoder');
+      return response.arrayBuffer();
+    })().catch((error) => {
+      unrarWasmPromise = null;
+      throw error;
+    });
+  }
+  return unrarWasmPromise;
+}
+
+function rarError(error) {
+  const reason = error?.reason;
+  if (reason === 'ERAR_MISSING_PASSWORD' || reason === 'ERAR_BAD_PASSWORD') {
+    return new Error('Encrypted RAR is not supported');
+  }
+  return error;
+}
+
+/** 解压单个未加密 RAR。分卷和加密包会直接失败。 */
+export async function decompressRarEntries(buffer) {
+  const { createExtractorFromData } = await import('node-unrar-js');
+  const bytes = readBytesSync(buffer);
+  const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const wasmBinary = await loadUnrarWasm();
+  let extracted;
+  try {
+    const extractor = await createExtractorFromData({ data, wasmBinary });
+    extracted = extractor.extract();
+  } catch (error) {
+    throw rarError(error);
+  }
+  if (extracted.arcHeader?.flags?.volume) {
+    for (const file of extracted.files) void file;
+    throw new Error('Split RAR volumes are not supported');
+  }
+  const files = [];
+  try {
+    for (const file of extracted.files) {
+      const header = file.fileHeader;
+      if (header?.flags?.directory) continue;
+      if (header?.flags?.encrypted || !file.extraction) {
+        throw new Error(header?.flags?.encrypted ? 'Encrypted RAR is not supported' : 'RAR decompress failed');
+      }
+      const out = new Uint8Array(file.extraction);
+      files.push({
+        name: String(header?.name || 'extracted').replaceAll('\\', '/'),
+        size: out.length,
+        data: out,
+      });
+    }
+  } catch (error) {
+    throw rarError(error);
+  }
+  return files;
+}
+
+export async function decompressRar(buffer) {
+  return withBlobs(await decompressRarEntries(buffer));
+}
+
 export async function compressZipBytes(files) {
   const obj = {};
   for (let i = 0; i < files.length; i++) {
@@ -245,12 +323,14 @@ export const FORMATS = {
   gzip: { ext: ['.gz', '.gzip'], decompress: decompressGzip, singleFile: true },
   targz: { ext: ['.tgz', '.tar.gz'], decompress: decompressTarGz },
   brotli: { ext: ['.br'], decompress: decompressBrotli, singleFile: true },
+  rar: { ext: ['.rar'], decompress: decompressRar },
 };
 
 export function detectFormat(filename) {
   const lower = (filename || '').toLowerCase();
   if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) return 'targz';
   if (lower.endsWith('.zip')) return 'zip';
+  if (lower.endsWith('.rar')) return 'rar';
   if (lower.endsWith('.br')) return 'brotli';
   if (lower.endsWith('.gz') || lower.endsWith('.gzip')) return 'gzip';
   return null;

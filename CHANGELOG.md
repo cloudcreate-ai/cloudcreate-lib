@@ -2,6 +2,12 @@
 
 All notable changes to `@cloudcreate/core` are documented in this file.
 
+## [0.2.1] - 2026-10-10
+
+### Added
+- `./archive` can extract a single unencrypted RAR (`decompressRar` / `decompressRarEntries`). Encrypted archives and split volumes are rejected.
+- `./browser` maps `archive:rar` to `/archive/rar`.
+
 ## [0.2.0] - 2026-05-02
 
 ### Added
