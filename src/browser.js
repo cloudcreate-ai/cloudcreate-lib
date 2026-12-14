@@ -74,6 +74,17 @@ function asInt(value, { min, max } = {}) {
   return Math.min(max ?? n, Math.max(min ?? n, n));
 }
 
+function asNumber(value, { min, max, decimals } = {}) {
+  if (value == null || value === '' || value === true) return undefined;
+  let n = Number(value);
+  if (!Number.isFinite(n)) return undefined;
+  if (typeof decimals === 'number') {
+    const factor = 10 ** decimals;
+    n = Math.round(n * factor) / factor;
+  }
+  return Math.min(max ?? n, Math.max(min ?? n, n));
+}
+
 function asFormat(value, formats) {
   if (value == null || value === '' || value === true) return undefined;
   const f = String(value).toLowerCase();
@@ -165,6 +176,26 @@ export function buildToolQuery(tool, options = {}) {
     const format = asFormat(firstOption(options, ['format', 'f']), IMAGE_FORMATS);
     if (quality != null) p.set('q', String(quality));
     if (format) p.set('f', format);
+  }
+
+  if (id === 'pdf:view') {
+    const pageNum = asInt(firstOption(options, ['page', 'pg']), { min: 1 });
+    const scale = asNumber(firstOption(options, ['scale', 'z']), { min: 0.25, max: 4, decimals: 1 });
+    if (pageNum != null) p.set('pg', String(pageNum));
+    if (scale != null) p.set('z', String(scale));
+  }
+
+  if (id === 'pdf:compress') {
+    const renderScale = asNumber(firstOption(options, ['renderScale', 'rscale', 'rs']), {
+      min: 0.75,
+      max: 3,
+      decimals: 1,
+    });
+    const jpegQ = asInt(firstOption(options, ['jpegQ', 'jpegQuality', 'jq']), { min: 75, max: 98 });
+    const imgfmt = asFormat(firstOption(options, ['imgfmt', 'format', 'pf']), ['jpeg', 'jpg', 'png']);
+    if (renderScale != null) p.set('rs', String(renderScale));
+    if (jpegQ != null) p.set('jq', String(jpegQ));
+    if (imgfmt) p.set('pf', imgfmt);
   }
 
   if (id === 'pdf:extract') {

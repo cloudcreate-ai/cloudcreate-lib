@@ -103,10 +103,49 @@ function assertPositiveInt(value, label) {
   }
 }
 
-export function parsePdfPageRangeSpec(spec, totalPages) {
+export function getAllPdfPages(totalPages) {
+  const count = Math.max(0, Math.floor(Number(totalPages) || 0));
+  return Array.from({ length: count }, (_, idx) => idx + 1);
+}
+
+export function getOddPdfPages(totalPages) {
+  return getAllPdfPages(totalPages).filter((pageNumber) => pageNumber % 2 === 1);
+}
+
+export function getEvenPdfPages(totalPages) {
+  return getAllPdfPages(totalPages).filter((pageNumber) => pageNumber % 2 === 0);
+}
+
+export function formatPdfPageRange(pages) {
+  const normalized = Array.from(
+    new Set((pages || []).map(Number).filter((page) => Number.isInteger(page) && page > 0)),
+  ).sort((a, b) => a - b);
+  if (!normalized.length) return '';
+
+  const chunks = [];
+  let start = normalized[0];
+  let previous = normalized[0];
+
+  for (let index = 1; index <= normalized.length; index += 1) {
+    const current = normalized[index];
+    if (current === previous + 1) {
+      previous = current;
+      continue;
+    }
+    chunks.push(start === previous ? String(start) : `${start}-${previous}`);
+    start = current;
+    previous = current;
+  }
+
+  return chunks.join(',');
+}
+
+export function parsePdfPageRangeSpec(spec, totalPages, options = {}) {
   assertPositiveInt(totalPages, 'totalPages');
   const text = String(spec || '').trim();
   if (!text) {
+    if (options.empty === 'all') return getAllPdfPages(totalPages);
+    if (options.empty === 'none') return [];
     throw new Error('Page range is required');
   }
 
@@ -142,6 +181,7 @@ export function parsePdfPageRangeSpec(spec, totalPages) {
       throw new Error(`Invalid page token "${part}"`);
     }
     const pageNumber = Number(part);
+    assertPositiveInt(pageNumber, 'Page number');
     if (pageNumber > totalPages) {
       throw new Error(`Page ${pageNumber} exceeds document length (${totalPages})`);
     }
@@ -152,6 +192,7 @@ export function parsePdfPageRangeSpec(spec, totalPages) {
   }
 
   if (!out.length) {
+    if (options.empty === 'all') return getAllPdfPages(totalPages);
     throw new Error('No pages selected');
   }
 
@@ -192,12 +233,13 @@ export async function extractPdfPages(buffer, options = {}) {
   };
 }
 
-export async function mergePdfDocuments(inputs) {
+export async function mergePdfDocuments(inputs, options = {}) {
   const items = Array.isArray(inputs) ? inputs : [];
   if (!items.length) {
     throw new Error('At least one PDF input is required');
   }
 
+  const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
   const outDoc = await PDFDocument.create();
   const sourceSummaries = [];
   let totalInputPages = 0;
@@ -208,6 +250,14 @@ export async function mergePdfDocuments(inputs) {
     const buffer = item?.buffer ?? item?.data ?? item;
     if (!buffer) {
       throw new Error(`Missing PDF buffer at index ${index}`);
+    }
+
+    if (onProgress) {
+      await onProgress({
+        current: index + 1,
+        total: items.length,
+        name: item?.name ? String(item.name) : null,
+      });
     }
 
     const sourceDoc = await PDFDocument.load(toUint8Array(buffer), {
@@ -269,12 +319,22 @@ export async function splitPdfPages(buffer, options = {}) {
       : Array.from({ length: totalPages }, (_, pageIdx) => pageIdx + 1);
 
   const prefix = String(options.prefix || 'page').trim() || 'page';
+  const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
   const documents = [];
 
-  for (const pageNumber of pageNumbers) {
+  for (let idx = 0; idx < pageNumbers.length; idx += 1) {
+    const pageNumber = pageNumbers[idx];
     assertPositiveInt(pageNumber, 'pageNumber');
     if (pageNumber > totalPages) {
       throw new Error(`Page ${pageNumber} exceeds document length (${totalPages})`);
+    }
+
+    if (onProgress) {
+      await onProgress({
+        current: idx + 1,
+        total: pageNumbers.length,
+        pageNumber,
+      });
     }
 
     const outDoc = await PDFDocument.create();
