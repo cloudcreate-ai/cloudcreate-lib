@@ -19,6 +19,8 @@ const TOOL_PATHS = {
   'image:gif': '/image/gif',
   'image:appstore': '/image/appstore',
   'image:playstore': '/image/playstore',
+  'image:app-icon': '/image/app-icon',
+  'image:store-graphics': '/image/store-graphics',
   'pdf:view': '/pdf',
   'pdf:merge': '/pdf/merge',
   'pdf:split': '/pdf/split',
@@ -48,6 +50,10 @@ const ALIASES = {
   gif: 'image:gif',
   appstore: 'image:appstore',
   playstore: 'image:playstore',
+  appicon: 'image:app-icon',
+  'app-icon': 'image:app-icon',
+  'store-graphics': 'image:store-graphics',
+  'feature-graphic': 'image:store-graphics',
   pdf: 'pdf:view',
 };
 
@@ -176,6 +182,13 @@ export function buildToolQuery(tool, options = {}) {
     const format = asFormat(firstOption(options, ['format', 'f']), IMAGE_FORMATS);
     if (quality != null) p.set('q', String(quality));
     if (format) p.set('f', format);
+  }
+
+  if (id === 'image:store-graphics') {
+    const preset = String(firstOption(options, ['preset', 'p']) || '').trim();
+    if (preset) p.set('preset', preset);
+    const fit = String(firstOption(options, ['fit', 'fitMode']) || '').toLowerCase();
+    if (['cover', 'contain', 'blur'].includes(fit)) p.set('fit', fit);
   }
 
   if (id === 'pdf:view') {

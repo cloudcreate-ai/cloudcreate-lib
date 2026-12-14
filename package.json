@@ -45,6 +45,7 @@
     "./image": "./src/image.js",
     "./markdown": "./src/markdown.js",
     "./pdf": "./src/pdf.js",
+    "./store-assets": "./src/storeAssets.js",
     "./table": "./src/table.js"
   },
   "dependencies": {
